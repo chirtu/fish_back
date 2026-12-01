@@ -15,7 +15,7 @@ class OrdersController
 
     public function index(Request $request): JsonResponse
     {
-        return response()->json($request->user()->orders()->with('products')->latest('id')->get());
+        return response()->json($request->user()->orders()->with('products')->withExists('completedPayments as paid')->latest('id')->get());
     }
 
     public function store(Request $request): JsonResponse
@@ -49,6 +49,6 @@ class OrdersController
     {
         abort_unless($order->customer_id === $request->user()->id, 404);
 
-        return response()->json($order->load('products'));
+        return response()->json($order->load('products')->loadExists('completedPayments as paid'));
     }
 }

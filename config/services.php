@@ -5,11 +5,10 @@ return [
 
     'firebase' => ['project_id' => env('FIREBASE_PROJECT_ID')],
 
-    'pesapal' => [
-        'url' => env('PESAPAL_API_URL', 'https://pay.pesapal.com/v3/api'),
-        'key' => env('PESAPAL_CONSUMER_KEY'),
-        'secret' => env('PESAPAL_CONSUMER_SECRET'),
-        'notification_id' => env('PESAPAL_NOTIFICATION_ID'),
+    'snippe' => [
+        'url' => env('SNIPPE_API_URL', 'https://api.snippe.sh'),
+        'key' => env('SNIPPE_API_KEY'),
+        'webhook_secret' => env('SNIPPE_WEBHOOK_SECRET'),
     ],
 
     /*

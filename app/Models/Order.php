@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** @mixin \Eloquent */
 class Order extends Model
@@ -21,6 +22,11 @@ class Order extends Model
     public function products()
     {
         return $this->belongsToMany(Product::class, 'order_items')->withPivot('quantity');
+    }
+
+    public function completedPayments(): HasMany
+    {
+        return $this->hasMany(Payment::class)->where('status', 'COMPLETED');
     }
 
     public function shippingAddress(): BelongsTo

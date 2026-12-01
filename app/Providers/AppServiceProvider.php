@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Snippe\Snippe;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -13,7 +14,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(Snippe::class, function (): Snippe {
+            $key = config('services.snippe.key');
+            abort_unless(is_string($key) && $key !== '', 503, 'Payment is not configured.');
+
+            return (new Snippe($key))
+                ->setBaseUrl(rtrim(config('services.snippe.url'), '/').'/v1')
+                ->setTimeout(12);
+        });
     }
 
     /**

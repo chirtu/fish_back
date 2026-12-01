@@ -43,6 +43,8 @@ Route::prefix('cstmr')->group(function () {
         Route::get('orders/{order}', [OrdersController::class, 'show']);
         Route::post('orders/{order}/cancel', OrderCancelController::class);
         Route::post('orders/{order}/confirm', OrderConfirmController::class);
+        Route::post('orders/{order}/payments/mobile-money', [PaymentsController::class, 'startMobile'])->middleware('throttle:10,1,snippe-start:');
+        Route::get('orders/{order}/payments/mobile-money', [PaymentsController::class, 'mobileStatus'])->middleware('throttle:30,1,snippe-status:');
         Route::match(['get', 'post'], 'orders/{order}/payments', PaymentsController::class);
     });
 });
@@ -58,5 +60,5 @@ Route::prefix('v1')->middleware('auth:api')->group(function () {
     Route::get('customer_addresses', [AddressesController::class, 'getCustomerAddresses']);
 });
 
-Route::get('payments/pesapal/callback', [PaymentsController::class, 'callback'])->name('payments.pesapal.callback');
-Route::match(['get', 'post'], 'payments/pesapal/ipn', [PaymentsController::class, 'ipn'])->name('payments.pesapal.ipn');
+Route::get('payments/snippe/callback/{reference}', [PaymentsController::class, 'callback'])->whereUuid('reference')->name('payments.snippe.callback');
+Route::post('payments/snippe/webhook', [PaymentsController::class, 'webhook'])->name('payments.snippe.webhook');

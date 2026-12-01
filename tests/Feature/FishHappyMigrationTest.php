@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
+use Snippe\Snippe;
+use Snippe\SnippeException;
 use Tests\TestCase;
 
 class FishHappyMigrationTest extends TestCase
@@ -30,9 +32,9 @@ class FishHappyMigrationTest extends TestCase
         config([
             'passport.private_key' => $privateKey,
             'passport.public_key' => openssl_pkey_get_details($keys)['key'],
-            'services.pesapal.key' => 'sample',
-            'services.pesapal.secret' => 'sample',
-            'services.pesapal.notification_id' => 'sample',
+            'services.snippe.url' => 'https://api.snippe.sh',
+            'services.snippe.key' => 'test-key',
+            'services.snippe.webhook_secret' => 'test-secret',
         ]);
         app(ClientRepository::class)->createPersonalAccessGrantClient('Fish Happy', 'customers');
 
@@ -66,31 +68,71 @@ class FishHappyMigrationTest extends TestCase
         ])->assertOk()->assertJsonPath('shipping_id', $addressId)->json('id');
 
         Http::preventStrayRequests();
+        $checkoutUrl = 'https://snippe.me/checkout/test';
+        $session = ['reference' => 'sess_test', 'currency' => 'TZS', 'amount' => 6000];
         Http::fake([
-            '*/Auth/RequestToken' => Http::response(['token' => 'test-token']),
-            '*/Transactions/SubmitOrderRequest' => Http::response([
-                'redirect_url' => 'https://payments.example.com/order',
-                'order_tracking_id' => 'tracking-id',
-            ]),
+            'https://api.snippe.sh/api/v1/sessions' => Http::sequence()
+                ->push(['data' => [...$session, 'checkout_url' => $checkoutUrl]], 201)
+                ->push(['data' => ['reference' => 'sess_retry', 'checkout_url' => 'https://snippe.me/checkout/retry']], 201),
+            'https://api.snippe.sh/api/v1/sessions/sess_test' => Http::sequence()
+                ->push(['data' => [...$session, 'status' => 'active']])
+                ->push(['data' => [...$session, 'status' => 'pending']])
+                ->push(['data' => [...$session, 'status' => 'cancelled']]),
         ]);
-        $this->getJson("/api/cstmr/orders/$orderId/payments")->assertOk()->assertJsonPath('url', 'https://payments.example.com/order');
-        $this->getJson("/api/cstmr/orders/$orderId")->assertOk()->assertJsonPath('status', 'pending');
+
+        $this->getJson("/api/cstmr/orders/$orderId/payments")->assertOk()->assertJsonPath('url', $checkoutUrl);
         $payment = Payment::where('order_id', $orderId)->firstOrFail();
-        Http::fake([
-            '*/Transactions/GetTransactionStatus*' => Http::response([
-                'merchant_reference' => $payment->transaction_id,
-                'currency' => 'TZS',
-                'amount' => 6000,
-                'payment_status_description' => 'Completed',
-                'error' => ['code' => null, 'message' => null],
-            ]),
-        ]);
-        $this->postJson('/api/payments/pesapal/ipn', [
-            'OrderMerchantReference' => $payment->transaction_id,
-            'OrderTrackingId' => $payment->tracking_id,
-            'OrderNotificationType' => 'IPNCHANGE',
-        ])->assertOk()->assertJsonPath('status', 200);
-        $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'COMPLETED']);
+        $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'PENDING', 'payment_method' => 'SNIPPE']);
+        $this->get(route('payments.snippe.callback', ['reference' => $payment->transaction_id]))
+            ->assertOk()->assertViewHas('status', 'PENDING');
+        Http::assertSent(fn ($request) => $request->method() === 'POST' &&
+            $request->url() === 'https://api.snippe.sh/api/v1/sessions' &&
+            $request->hasHeader('Authorization', 'Bearer test-key') &&
+            $request->hasHeader('Idempotency-Key', $payment->transaction_id) &&
+            $request['amount'] === 6000 &&
+            $request['currency'] === 'TZS' &&
+            $request['metadata']['order_id'] === (string) $orderId);
+
+        $this->getJson("/api/cstmr/orders/$orderId/payments")->assertOk()->assertJsonPath('url', $checkoutUrl);
+        $this->getJson("/api/cstmr/orders/$orderId")->assertOk()->assertJsonPath('paid', false);
+        $this->getJson("/api/cstmr/orders/$orderId/payments")->assertOk()->assertJsonPath('url', 'https://snippe.me/checkout/retry');
+        $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'CANCELLED']);
+
+        $event = [
+            'type' => 'payment.completed',
+            'data' => [
+                'session_reference' => 'sess_retry',
+                'status' => 'completed',
+                'amount' => ['value' => 6000, 'currency' => 'TZS'],
+            ],
+        ];
+        $webhook = '/api/payments/snippe/webhook';
+        $this->postJson($webhook, $event)->assertUnauthorized();
+
+        $sendWebhook = function (array $payload) use ($webhook) {
+            $timestamp = (string) now()->timestamp;
+            $body = json_encode($payload, JSON_THROW_ON_ERROR);
+
+            return $this->call('POST', $webhook, server: [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_WEBHOOK_TIMESTAMP' => $timestamp,
+                'HTTP_X_WEBHOOK_SIGNATURE' => hash_hmac('sha256', $timestamp.'.'.$body, 'test-secret'),
+            ], content: $body);
+        };
+        $wrongAmount = $event;
+        $wrongAmount['data']['amount']['value'] = 5000;
+        $sendWebhook($wrongAmount)->assertUnprocessable();
+        $failed = $event;
+        $failed['type'] = 'payment.failed';
+        $failed['data']['status'] = 'failed';
+        $sendWebhook($failed)->assertOk();
+        $this->assertDatabaseHas('payments', ['tracking_id' => 'sess_retry', 'status' => 'PENDING']);
+        $sendWebhook($event)->assertOk()->assertJsonPath('received', true);
+        $sendWebhook($event)->assertOk();
+        $this->assertDatabaseHas('payments', ['tracking_id' => 'sess_retry', 'status' => 'COMPLETED']);
+        $this->getJson("/api/cstmr/orders/$orderId")->assertOk()->assertJsonPath('status', 'pending')->assertJsonPath('paid', true);
+        $this->getJson("/api/cstmr/orders/$orderId/payments")->assertConflict();
 
         $newPassword = ['old_password' => 'Password123', 'new_password' => 'NewPassword123', 'new_password_confirmation' => 'NewPassword123'];
         $this->postJson('/api/cstmr/change_password', $newPassword)->assertOk();
@@ -99,6 +141,51 @@ class FishHappyMigrationTest extends TestCase
         $otherToken = $this->postJson('/api/cstmr/register', $other)->assertCreated()->json('token');
         $this->app['auth']->forgetGuards();
         $this->withToken($otherToken)->getJson("/api/cstmr/orders/$orderId")->assertNotFound();
+        $this->getJson("/api/cstmr/orders/$orderId/payments")->assertNotFound();
+    }
+
+    public function test_mobile_money_push_reuses_pending_payment_and_confirms_order(): void
+    {
+        config(['services.snippe.url' => 'https://api.snippe.sh', 'services.snippe.key' => 'test-key', 'services.snippe.webhook_secret' => 'test-secret']);
+        $customer = Customer::create(['name' => 'Fish Customer', 'email' => 'fish@example.com', 'phone' => '0712345678', 'password' => 'Password123']);
+        Passport::actingAs($customer);
+        $order = $customer->orders()->create(['status' => 'pending']);
+        $category = ProductCategory::create(['name' => 'Fish']);
+        $fish = Product::create(['category_id' => $category->id, 'name' => 'Kingfish', 'price' => 3000]);
+        $order->products()->attach($fish, ['quantity' => 2]);
+
+        $path = "/api/cstmr/orders/{$order->id}/payments/mobile-money";
+        $transfer = ['reference' => 'pi_test', 'amount' => ['currency' => 'TZS', 'value' => 6000], 'status' => 'pending'];
+        $snippe = $this->partialMock(Snippe::class);
+        $snippe->shouldReceive('request')->withArgs(function (string $method, string $endpoint, array $body, array $headers) use ($order) {
+            $attempt = Payment::where('order_id', $order->id)->where('status', 'NEW')->firstOrFail();
+
+            return $method === 'POST' && $endpoint === '/payments' &&
+                $headers === ['Idempotency-Key: '.substr(hash('sha256', $attempt->transaction_id), 0, 30)] &&
+                $body['payment_type'] === 'mobile' &&
+                $body['phone_number'] === '255712345678' &&
+                $body['details'] === ['amount' => 6000, 'currency' => 'TZS'] &&
+                $body['customer'] === ['firstname' => 'Fish', 'lastname' => 'Customer', 'email' => 'fish@example.com'] &&
+                $body['webhook_url'] === route('payments.snippe.webhook') &&
+                $body['metadata'] === ['order_id' => (string) $order->id, 'payment_id' => $attempt->transaction_id];
+        })->once()->andThrow(new SnippeException('Network error'));
+        $snippe->shouldReceive('request')->withArgs(fn ($method, $endpoint, $body, $headers) => $method === 'POST' && $endpoint === '/payments' &&
+            $headers === ['Idempotency-Key: '.substr(hash('sha256', Payment::where('order_id', $order->id)->sole()->transaction_id), 0, 30)]
+        )->once()->andReturn(['data' => $transfer]);
+        $snippe->shouldReceive('request')->with('GET', '/payments/pi_test')->twice()
+            ->andReturn(['data' => $transfer], ['data' => [...$transfer, 'status' => 'completed']]);
+
+        $this->getJson($path)->assertOk()->assertJsonPath('status', 'unpaid');
+        $this->postJson($path, ['phone_number' => ['invalid']])->assertUnprocessable();
+        $this->postJson($path, ['phone_number' => '0712 345 678'])->assertStatus(502);
+        $this->postJson($path, ['phone_number' => '0712 345 678'])->assertCreated()
+            ->assertJsonPath('status', 'pending')->assertJsonPath('amount', 6000);
+
+        $payment = Payment::where('tracking_id', 'pi_test')->firstOrFail();
+        $this->postJson($path, ['phone_number' => '0712345678'])->assertOk()->assertJsonPath('reference', $payment->transaction_id);
+        $this->getJson($path)->assertOk()->assertJsonPath('status', 'completed');
+        $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'COMPLETED']);
+        $this->postJson($path, ['phone_number' => '0712345678'])->assertConflict();
     }
 
     public function test_customer_password_reset_and_admin_views(): void

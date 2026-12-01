@@ -12,7 +12,8 @@
         "laravel/passport": "^13",
         "laravel/tinker": "^3.0",
         "laravel/ui": "^4",
-        "livewire/livewire": "^3"
+        "livewire/livewire": "^3",
+        "snippe/snippe-php": "^1.0"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
