@@ -146,7 +146,7 @@ class FishHappyMigrationTest extends TestCase
 
     public function test_mobile_money_push_reuses_pending_payment_and_confirms_order(): void
     {
-        config(['services.snippe.url' => 'https://api.snippe.sh', 'services.snippe.key' => 'test-key', 'services.snippe.webhook_secret' => 'test-secret']);
+        config(['services.snippe.url' => 'https://api.snippe.sh', 'services.snippe.key' => 'test-key', 'services.snippe.webhook_secret' => null]);
         $customer = Customer::create(['name' => 'Fish Customer', 'email' => 'fish@example.com', 'phone' => '0712345678', 'password' => 'Password123']);
         Passport::actingAs($customer);
         $order = $customer->orders()->create(['status' => 'pending']);
@@ -166,7 +166,7 @@ class FishHappyMigrationTest extends TestCase
                 $body['phone_number'] === '255712345678' &&
                 $body['details'] === ['amount' => 6000, 'currency' => 'TZS'] &&
                 $body['customer'] === ['firstname' => 'Fish', 'lastname' => 'Customer', 'email' => 'fish@example.com'] &&
-                $body['webhook_url'] === route('payments.snippe.webhook') &&
+                ! array_key_exists('webhook_url', $body) &&
                 $body['metadata'] === ['order_id' => (string) $order->id, 'payment_id' => $attempt->transaction_id];
         })->once()->andThrow(new SnippeException('Network error'));
         $snippe->shouldReceive('request')->withArgs(fn ($method, $endpoint, $body, $headers) => $method === 'POST' && $endpoint === '/payments' &&
@@ -183,9 +183,38 @@ class FishHappyMigrationTest extends TestCase
 
         $payment = Payment::where('tracking_id', 'pi_test')->firstOrFail();
         $this->postJson($path, ['phone_number' => '0712345678'])->assertOk()->assertJsonPath('reference', $payment->transaction_id);
+        $this->artisan('snippe:reconcile')->assertSuccessful();
         $this->getJson($path)->assertOk()->assertJsonPath('status', 'completed');
         $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'COMPLETED']);
         $this->postJson($path, ['phone_number' => '0712345678'])->assertConflict();
+    }
+
+    public function test_order_payment_history_is_available_only_to_the_customer(): void
+    {
+        $customer = Customer::create(['name' => 'Fish Customer', 'email' => 'fish@example.com', 'phone' => '0712345678', 'password' => 'Password123']);
+        $order = $customer->orders()->create(['status' => 'pending']);
+        Payment::create([
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'transaction_id' => 'local-reference',
+            'tracking_id' => 'provider-reference',
+            'payment_method' => 'SNIPPE_MOBILE',
+            'amount' => 6000,
+            'status' => 'COMPLETED',
+        ]);
+        $path = "/api/cstmr/orders/{$order->id}/payments/history";
+
+        $this->getJson($path)->assertUnauthorized();
+        $other = Customer::create(['name' => 'Other Customer', 'email' => 'other@example.com', 'phone' => '0782345678', 'password' => 'Password123']);
+        Passport::actingAs($other);
+        $this->getJson($path)->assertNotFound();
+
+        Passport::actingAs($customer);
+        $this->getJson($path)->assertOk()
+            ->assertJsonPath('data.0.reference', 'local-reference')
+            ->assertJsonPath('data.0.status', 'completed')
+            ->assertJsonPath('data.0.amount', '6000.00')
+            ->assertJsonMissingPath('data.0.tracking_id');
     }
 
     public function test_customer_password_reset_and_admin_views(): void

@@ -24,7 +24,7 @@ class PaymentsController
         abort_unless($order->customer_id === $customer->id, 404);
         abort_unless(in_array($order->status, ['pending', 'confirmed'], true), 409, 'This order cannot be paid.');
 
-        abort_unless(config('services.snippe.key') && config('services.snippe.webhook_secret'), 503, 'Payment is not configured.');
+        abort_unless(config('services.snippe.key'), 503, 'Payment is not configured.');
 
         $lock = Cache::lock("payment:order:{$order->id}", 45);
         abort_unless($lock->get(), 409, 'A payment request is in progress.');
@@ -55,7 +55,9 @@ class PaymentsController
                 'allowed_methods' => ['mobile_money'],
                 'description' => "Fish Happy order #{$order->id}",
                 'redirect_url' => route('payments.snippe.callback', ['reference' => $payment->transaction_id]),
-                'webhook_url' => route('payments.snippe.webhook'),
+                ...(config('services.snippe.webhook_secret')
+                    ? ['webhook_url' => route('payments.snippe.webhook')]
+                    : []),
                 'metadata' => ['order_id' => (string) $order->id],
             ], $payment->transaction_id);
 
@@ -78,7 +80,7 @@ class PaymentsController
         $customer = $request->user();
         abort_unless($order->customer_id === $customer->id, 404);
         abort_unless(in_array($order->status, ['pending', 'confirmed'], true), 409, 'This order cannot be paid.');
-        abort_unless(config('services.snippe.key') && config('services.snippe.webhook_secret'), 503, 'Payment is not configured.');
+        abort_unless(config('services.snippe.key'), 503, 'Payment is not configured.');
 
         $request->validate(['phone_number' => ['required', 'string', 'max:40']]);
         $phone = preg_replace('/[\s-]+/', '', $request->string('phone_number')->toString());
@@ -107,10 +109,12 @@ class PaymentsController
 
             [$firstName, $lastName] = array_pad(preg_split('/\s+/', trim($customer->name), 2), 2, '');
             try {
-                $remote = app(Snippe::class)->mobileMoney((int) $payment->amount, $phone)
-                    ->customer($firstName, $customer->email, $lastName ?: $firstName)
-                    ->webhook(route('payments.snippe.webhook'))
-                    ->metadata(['order_id' => (string) $order->id, 'payment_id' => $payment->transaction_id])
+                $builder = app(Snippe::class)->mobileMoney((int) $payment->amount, $phone)
+                    ->customer($firstName, $customer->email, $lastName ?: $firstName);
+                if (config('services.snippe.webhook_secret')) {
+                    $builder->webhook(route('payments.snippe.webhook'));
+                }
+                $remote = $builder->metadata(['order_id' => (string) $order->id, 'payment_id' => $payment->transaction_id])
                     ->idempotencyKey(substr(hash('sha256', $payment->transaction_id), 0, 30))
                     ->send();
             } catch (SnippeException) {
@@ -134,6 +138,24 @@ class PaymentsController
         }
 
         return $this->mobileResponse($payment, paid: $order->completedPayments()->exists());
+    }
+
+    public function history(Request $request, Order $order): JsonResponse
+    {
+        abort_unless($order->customer_id === $request->user()->id, 404);
+
+        $payments = Payment::where('order_id', $order->id)->latest('id')->paginate(20);
+        $payments->through(fn (Payment $payment) => [
+            'reference' => $payment->transaction_id,
+            'method' => $payment->payment_method,
+            'status' => strtolower($payment->status ?? 'unknown'),
+            'amount' => $payment->amount,
+            'currency' => 'TZS',
+            'created_at' => $payment->created_at,
+            'updated_at' => $payment->updated_at,
+        ]);
+
+        return response()->json($payments);
     }
 
     private function latestMobilePayment(Order $order): ?Payment
@@ -174,12 +196,17 @@ class PaymentsController
             return;
         }
 
-        if ($method === self::MOBILE_METHOD) {
-            $this->refreshMobilePayment($active);
-        } else {
-            $this->refreshPayment($active);
-        }
+        $this->reconcilePendingPayment($active);
         abort_if(in_array($active->status, ['NEW', 'PENDING', 'COMPLETED'], true), 409, 'This order has an existing payment.');
+    }
+
+    public function reconcilePendingPayment(Payment $payment): void
+    {
+        if ($payment->payment_method === self::MOBILE_METHOD) {
+            $this->refreshMobilePayment($payment);
+        } else {
+            $this->refreshPayment($payment);
+        }
     }
 
     private function refreshMobilePayment(Payment $payment): void

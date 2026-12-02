@@ -14,7 +14,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(Snippe::class, function (): Snippe {
+        $this->app->singleton(Snippe::class, function (): Snippe {
             $key = config('services.snippe.key');
             abort_unless(is_string($key) && $key !== '', 503, 'Payment is not configured.');
 
