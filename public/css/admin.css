@@ -386,3 +386,6 @@ html[data-admin-theme="dark"] { color-scheme: dark; background: #0e2029; }
 @media (width < 40rem) {
     .admin-topbar-group { gap: .25rem; }
 }
+
+.admin-payment-actions { display: grid; gap: .7rem; padding: 0 1rem 1rem; }
+.admin-payment-actions > p { font-size: .875rem; }

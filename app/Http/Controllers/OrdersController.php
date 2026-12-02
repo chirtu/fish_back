@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Helper\FirebaseHelper;
+use App\Http\Controllers\Api\PaymentsController as SnippePayments;
 use App\Models\Customer;
 use App\Models\Order;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class OrdersController extends Controller
 {
@@ -50,11 +53,42 @@ class OrdersController extends Controller
         return view('orders.index', ['orders' => $orders, 'statuses' => self::STATUSES]);
     }
 
-    public function show(Order $order)
+    public function show(Order $order): View
     {
+        $order->load(['customer', 'products']);
+        $paid = $order->completedPayments()->exists();
+
         return view('orders.show', [
             'order' => $order,
+            'amount' => round($order->products->sum(fn ($product) => $product->price * $product->pivot->quantity), 2),
+            'paymentStatus' => $paid ? 'COMPLETED' : $order->payments()->where('payment_method', 'SNIPPE_MOBILE')->latest('id')->value('status'),
+            'canPay' => ! $paid && in_array($order->status, ['pending', 'confirmed'], true),
         ]);
+    }
+
+    public function requestPayment(Request $request, Order $order, SnippePayments $payments): RedirectResponse
+    {
+        try {
+            $payment = $payments->startMobileForOrder($request, $order)->getData(true);
+        } catch (HttpException $failure) {
+            return to_route('orders.show', $order)->withErrors(['payment' => $failure->getMessage()]);
+        }
+
+        return to_route('orders.show', $order)->with('payment_notice',
+            $payment['status'] === 'pending'
+                ? 'Payment request pending. Approve it on the phone, then check payment status.'
+                : 'Payment status: '.ucfirst($payment['status']).'.');
+    }
+
+    public function checkPayment(Order $order, SnippePayments $payments): RedirectResponse
+    {
+        try {
+            $payment = $payments->mobileStatusForOrder($order)->getData(true);
+        } catch (HttpException $failure) {
+            return to_route('orders.show', $order)->withErrors(['payment' => $failure->getMessage()]);
+        }
+
+        return to_route('orders.show', $order)->with('payment_notice', 'Payment status: '.ucfirst($payment['status']).'.');
     }
 
     public function updateStatus(Request $request)

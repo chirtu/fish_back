@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Snippe\Snippe;
 use Tests\TestCase;
 
 class AdminDashboardTest extends TestCase
@@ -99,6 +100,39 @@ class AdminDashboardTest extends TestCase
         $this->assertNotNull($pending->confirmed_at);
 
         $this->get(route('payments.index'))->assertOk()->assertSee('payment-completed');
+    }
+
+    public function test_admin_can_request_and_check_payment_from_an_order(): void
+    {
+        config(['services.snippe.key' => 'test-key', 'services.snippe.webhook_secret' => null]);
+        $customer = Customer::create([
+            'name' => 'Shop Customer', 'email' => 'shop@example.com', 'phone' => '0712345678', 'password' => 'test-password',
+        ]);
+        $category = ProductCategory::create(['name' => 'Fresh fish']);
+        $product = Product::create(['name' => 'Kingfish', 'price' => 2500, 'category_id' => $category->id]);
+        $order = Order::create(['customer_id' => $customer->id, 'status' => 'pending']);
+        $order->products()->attach($product, ['quantity' => 2]);
+        $payment = ['reference' => 'manual-test', 'amount' => ['currency' => 'TZS', 'value' => 5000], 'status' => 'pending'];
+
+        $sdk = $this->partialMock(Snippe::class);
+        $sdk->shouldReceive('request')->withArgs(fn ($method, $path, $body, $headers) => $method === 'POST' &&
+            $path === '/payments' && $body['details']['amount'] === 5000 && $body['phone_number'] === '255712345678'
+        )->once()->andReturn(['data' => $payment]);
+        $sdk->shouldReceive('request')->with('GET', '/payments/manual-test')->once()
+            ->andReturn(['data' => [...$payment, 'status' => 'completed']]);
+
+        $request = route('orders.payment.request', $order);
+        $show = route('orders.show', $order);
+        $this->actingAs(User::factory()->create(['role' => User::ROLE_USER]), 'web')
+            ->post($request, ['phone_number' => '0712345678'])->assertForbidden();
+
+        $this->actingAs(User::factory()->create(['role' => User::ROLE_ADMIN]), 'web');
+        $this->get($show)->assertOk()->assertSee('Send payment request');
+        $this->post($request, ['phone_number' => '0712345678', 'amount' => 1])->assertRedirect($show);
+        $this->get($show)->assertOk()->assertSee('Check payment status');
+        $this->post(route('orders.payment.status', $order))->assertRedirect($show);
+        $this->get($show)->assertOk()->assertSee('Paid')->assertDontSee('Send payment request');
+        $this->assertDatabaseHas('payments', ['order_id' => $order->id, 'status' => 'COMPLETED', 'amount' => 5000]);
     }
 
     public function test_only_admin_role_can_log_in_and_access_management_routes(): void

@@ -40,7 +40,7 @@
                     @forelse($orders as $order)
                         <tr>
                             <td>
-                                <strong class="admin-order-code">{{ $order->reference() }}</strong>
+                                <a class="admin-order-code" href="{{ route('orders.show', $order) }}">{{ $order->reference() }}</a>
                                 <span class="admin-order-meta">{{ $order->created_at?->copy()->setTimezone('Africa/Dar_es_Salaam')->format('d M Y, H:i') ?? '—' }}</span>
                             </td>
                             <td><a href="{{ route('customers.show', $order->customer_id) }}">{{ $order->customer->name }}</a><span class="admin-order-meta">{{ $order->customer->phone }}</span></td>
@@ -64,6 +64,7 @@
                                 @endif
                             </td>
                             <td>
+                                <a href="{{ route('orders.show', $order) }}">View / Pay</a>
                                 <details>
                                     <summary>Change status</summary>
                                     @foreach($statuses as $status => $label)

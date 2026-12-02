@@ -101,7 +101,7 @@
                     @forelse($orders as $order)
                         <tr>
                             <td>
-                                <strong class="admin-order-code">{{ $order->reference() }}</strong>
+                                <a class="admin-order-code" href="{{ route('orders.index', ['order' => $order->id]) }}">{{ $order->reference() }}</a>
                                 <time class="admin-order-meta" datetime="{{ $order->created_at->toIso8601String() }}">{{ $order->created_at->copy()->setTimezone($today->timezone)->format('H:i') }}</time>
                             </td>
                             <td>
@@ -112,7 +112,7 @@
                             <td>{{ number_format($order->products_count) }}</td>
                             <td>
                                 <div class="sales-order-actions">
-                                    <a class="sales-view-order" href="{{ route('orders.index', ['order' => $order->id]) }}">View</a>
+                                    <a class="sales-view-order" href="{{ route('orders.show', $order) }}">View</a>
                                     @if($order->status === 'pending')
                                         <form method="POST" action="{{ route('order.update.status', ['status' => 'confirmed']) }}">
                                             @csrf

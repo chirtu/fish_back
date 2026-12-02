@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Snippe\Snippe;
@@ -77,8 +78,14 @@ class PaymentsController
 
     public function startMobile(Request $request, Order $order): JsonResponse
     {
-        $customer = $request->user();
-        abort_unless($order->customer_id === $customer->id, 404);
+        abort_unless($order->customer_id === $request->user()->id, 404);
+
+        return $this->startMobileForOrder($request, $order);
+    }
+
+    public function startMobileForOrder(Request $request, Order $order): JsonResponse
+    {
+        $customer = $order->customer;
         abort_unless(in_array($order->status, ['pending', 'confirmed'], true), 409, 'This order cannot be paid.');
         abort_unless(config('services.snippe.key'), 503, 'Payment is not configured.');
 
@@ -117,7 +124,8 @@ class PaymentsController
                 $remote = $builder->metadata(['order_id' => (string) $order->id, 'payment_id' => $payment->transaction_id])
                     ->idempotencyKey(substr(hash('sha256', $payment->transaction_id), 0, 30))
                     ->send();
-            } catch (SnippeException) {
+            } catch (SnippeException $failure) {
+                $this->logMobileFailure('create', $payment, $failure);
                 abort(502, 'Snippe could not send the payment request.');
             }
 
@@ -132,6 +140,12 @@ class PaymentsController
     public function mobileStatus(Request $request, Order $order): JsonResponse
     {
         abort_unless($order->customer_id === $request->user()->id, 404);
+
+        return $this->mobileStatusForOrder($order);
+    }
+
+    public function mobileStatusForOrder(Order $order): JsonResponse
+    {
         $payment = $this->latestMobilePayment($order);
         if ($payment && $payment->status === 'PENDING') {
             $this->refreshMobilePayment($payment);
@@ -214,12 +228,25 @@ class PaymentsController
         if ($payment->tracking_id && $payment->status === 'PENDING') {
             try {
                 $remote = app(Snippe::class)->find(rawurlencode($payment->tracking_id));
-            } catch (SnippeException) {
+            } catch (SnippeException $failure) {
+                $this->logMobileFailure('status', $payment, $failure);
                 abort(502, 'Snippe could not confirm the payment status.');
             }
 
             $this->applyMobilePayment($payment, $remote->toArray());
         }
+    }
+
+    private function logMobileFailure(string $operation, Payment $payment, SnippeException $failure): void
+    {
+        $code = $failure->getResponse()['error_code'] ?? null;
+        Log::warning('Snippe Mobile Money request failed.', [
+            'operation' => $operation,
+            'order_id' => $payment->order_id,
+            'payment_id' => $payment->id,
+            'provider_status' => $failure->getCode(),
+            'provider_code' => is_string($code) && preg_match('/\A[a-zA-Z_-][a-zA-Z0-9_-]{0,39}\z/', $code) ? $code : null,
+        ]);
     }
 
     private function applyMobilePayment(Payment $payment, array $remote): void

@@ -34,9 +34,14 @@ class Order extends Model
         return $this->belongsToMany(Product::class, 'order_items')->withPivot('quantity');
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
     public function completedPayments(): HasMany
     {
-        return $this->hasMany(Payment::class)->where('status', 'COMPLETED');
+        return $this->payments()->where('status', 'COMPLETED');
     }
 
     public function shippingAddress(): BelongsTo

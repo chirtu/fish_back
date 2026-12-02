@@ -50,6 +50,8 @@ Route::middleware(['auth:web', 'can:access-admin-dashboard'])->group(function ()
     Route::get('customers/{customer}', [CustomersController::class, 'show'])->name('customers.show');
     Route::get('orders', [OrdersController::class, 'index'])->name('orders.index');
     Route::get('orders/{order}', [OrdersController::class, 'show'])->name('orders.show');
+    Route::post('orders/{order}/payment', [OrdersController::class, 'requestPayment'])->middleware('throttle:10,1,admin-snippe-start:')->name('orders.payment.request');
+    Route::post('orders/{order}/payment/status', [OrdersController::class, 'checkPayment'])->middleware('throttle:30,1,admin-snippe-status:')->name('orders.payment.status');
     Route::put('order/update-status/{status}', [OrdersController::class, 'updateStatus'])->name('order.update.status');
     Route::patch('order-confirmations/{order}', [OrderConfirmationsController::class, 'update'])->name('orderConfirmations.update');
     Route::get('payments', [PaymentsController::class, 'index'])->name('payments.index');
