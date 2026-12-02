@@ -7,6 +7,7 @@ use App\Models\Payment;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -116,12 +117,10 @@ class PaymentsController
 
             [$firstName, $lastName] = array_pad(preg_split('/\s+/', trim($customer->name), 2), 2, '');
             try {
-                $builder = app(Snippe::class)->mobileMoney((int) $payment->amount, $phone)
-                    ->customer($firstName, $customer->email, $lastName ?: $firstName);
-                if (config('services.snippe.webhook_secret')) {
-                    $builder->webhook(route('payments.snippe.webhook'));
-                }
-                $remote = $builder->metadata(['order_id' => (string) $order->id, 'payment_id' => $payment->transaction_id])
+                $remote = app(Snippe::class)->mobileMoney((int) $payment->amount, $phone)
+                    ->customer($firstName, $customer->email, $lastName ?: $firstName)
+                    ->webhook(route('payments.snippe.webhook'))
+                    ->metadata(['order_id' => (string) $order->id, 'payment_id' => $payment->transaction_id])
                     ->idempotencyKey(substr(hash('sha256', $payment->transaction_id), 0, 30))
                     ->send();
             } catch (SnippeException $failure) {
@@ -284,10 +283,12 @@ class PaymentsController
         return view('payments.result', ['status' => $this->refreshPayment($payment)]);
     }
 
-    public function webhook(Request $request): JsonResponse
+    public function webhook(Request $request): JsonResponse|Response
     {
         $secret = config('services.snippe.webhook_secret');
-        abort_unless($secret, 503, 'Payment is not configured.');
+        if (! $secret) {
+            return response()->noContent();
+        }
 
         $timestamp = $request->header('X-Webhook-Timestamp', '');
         $signature = $request->header('X-Webhook-Signature', '');

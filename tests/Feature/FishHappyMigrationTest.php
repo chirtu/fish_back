@@ -166,7 +166,7 @@ class FishHappyMigrationTest extends TestCase
                 $body['phone_number'] === '255712345678' &&
                 $body['details'] === ['amount' => 6000, 'currency' => 'TZS'] &&
                 $body['customer'] === ['firstname' => 'Fish', 'lastname' => 'Customer', 'email' => 'fish@example.com'] &&
-                ! array_key_exists('webhook_url', $body) &&
+                $body['webhook_url'] === route('payments.snippe.webhook') &&
                 $body['metadata'] === ['order_id' => (string) $order->id, 'payment_id' => $attempt->transaction_id];
         })->once()->andThrow(new SnippeException('Network error'));
         $snippe->shouldReceive('request')->withArgs(fn ($method, $endpoint, $body, $headers) => $method === 'POST' && $endpoint === '/payments' &&
@@ -183,6 +183,12 @@ class FishHappyMigrationTest extends TestCase
 
         $payment = Payment::where('tracking_id', 'pi_test')->firstOrFail();
         $this->postJson($path, ['phone_number' => '0712345678'])->assertOk()->assertJsonPath('reference', $payment->transaction_id);
+        $this->postJson(route('payments.snippe.webhook'), [
+            'type' => 'payment.completed',
+            'data' => [...$transfer, 'status' => 'completed'],
+        ])->assertNoContent();
+        $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'PENDING']);
+
         $this->artisan('snippe:reconcile')->assertSuccessful();
         $this->getJson($path)->assertOk()->assertJsonPath('status', 'completed');
         $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'COMPLETED']);
