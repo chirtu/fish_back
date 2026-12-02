@@ -27,6 +27,11 @@ class OrdersController extends Controller
 
     public function index(Request $request): View
     {
+        $reference = $request->query('order');
+        if (is_string($reference) && preg_match('/\AFH-([0-9]+)\z/i', trim($reference), $parts)) {
+            $request->merge(['order' => ltrim($parts[1], '0') ?: '0']);
+        }
+
         $filters = $request->validate([
             'order' => ['nullable', 'integer', 'min:1'],
             'status' => ['nullable', Rule::in(array_keys(self::STATUSES))],

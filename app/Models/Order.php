@@ -19,6 +19,16 @@ class Order extends Model
         'delivered_at' => 'datetime',
     ];
 
+    public static function referenceFor(int $id): string
+    {
+        return 'FH-'.str_pad((string) $id, 6, '0', STR_PAD_LEFT);
+    }
+
+    public function reference(): string
+    {
+        return self::referenceFor($this->id);
+    }
+
     public function products()
     {
         return $this->belongsToMany(Product::class, 'order_items')->withPivot('quantity');

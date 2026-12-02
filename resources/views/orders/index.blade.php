@@ -6,6 +6,10 @@
     <div class="admin-heading">
         <h1>Orders</h1>
         <form class="admin-inline-form" action="{{ route('orders.index') }}" method="GET">
+            <label class="admin-order-filter" for="order-reference">Order code
+                <input id="order-reference" type="search" name="order" placeholder="FH-000123"
+                       value="{{ request()->filled('order') ? \App\Models\Order::referenceFor((int) request('order')) : '' }}">
+            </label>
             <label for="order-filter">Status</label>
             <select id="order-filter" name="status">
                 <option value="">All statuses</option>
@@ -16,25 +20,30 @@
             <button class="admin-button" type="submit">Filter</button>
         </form>
     </div>
+    @error('order')
+        <p class="sales-filter-error" role="alert">{{ $message }}</p>
+    @enderror
     @if(session('status'))
         <p class="admin-notice" role="status">{{ session('status') }}</p>
     @endif
     @if(request()->filled('order'))
-        <p class="admin-notice">Order #{{ request('order') }} · <a href="{{ route('orders.index') }}">View all orders</a></p>
+        <p class="admin-notice">Order {{ \App\Models\Order::referenceFor((int) request('order')) }} · <a href="{{ route('orders.index') }}">View all orders</a></p>
     @endif
 
-    <section class="admin-panel" aria-label="Customer orders">
+    <section class="admin-panel admin-order-list" aria-label="Customer orders">
         <div class="admin-table-wrap">
             <table class="admin-table">
                 <thead>
-                    <tr><th scope="col">#</th><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Products</th><th scope="col">Status</th><th scope="col">Delivery address</th><th scope="col">Placed</th><th scope="col">Update status</th></tr>
+                    <tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Products</th><th scope="col">Status</th><th scope="col">Delivery address</th><th scope="col">Update status</th></tr>
                 </thead>
                 <tbody>
                     @forelse($orders as $order)
                         <tr>
-                            <td>{{ $orders->firstItem() + $loop->index }}</td>
-                            <td>#{{ $order->id }}</td>
-                            <td><a href="{{ route('customers.show', $order->customer_id) }}">{{ $order->customer->name }}</a><br>{{ $order->customer->phone }}</td>
+                            <td>
+                                <strong class="admin-order-code">{{ $order->reference() }}</strong>
+                                <span class="admin-order-meta">{{ $order->created_at?->copy()->setTimezone('Africa/Dar_es_Salaam')->format('d M Y, H:i') ?? '—' }}</span>
+                            </td>
+                            <td><a href="{{ route('customers.show', $order->customer_id) }}">{{ $order->customer->name }}</a><span class="admin-order-meta">{{ $order->customer->phone }}</span></td>
                             <td>
                                 @forelse($order->products as $product)
                                     <div>{{ $product->pivot->quantity }} × {{ $product->name }} · TZS {{ number_format($product->price, 2) }} each</div>
@@ -54,7 +63,6 @@
                                     —
                                 @endif
                             </td>
-                            <td>{{ $order->created_at?->format('d M Y, H:i') ?? '—' }}</td>
                             <td>
                                 <details>
                                     <summary>Change status</summary>
@@ -71,7 +79,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="admin-empty">No orders match this view.</td></tr>
+                        <tr><td colspan="6" class="admin-empty">No orders match this view.</td></tr>
                     @endforelse
                 </tbody>
             </table>

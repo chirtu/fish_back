@@ -95,23 +95,24 @@
         <div class="admin-table-wrap">
             <table class="admin-table" aria-labelledby="today-orders">
                 <thead>
-                    <tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Phone</th><th scope="col">Status</th><th scope="col">Placed</th><th scope="col">Products</th><th scope="col">Actions</th></tr>
+                    <tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Status</th><th scope="col">Products</th><th scope="col">Actions</th></tr>
                 </thead>
                 <tbody>
                     @forelse($orders as $order)
                         <tr>
-                            <td><a href="{{ route('orders.index', ['order' => $order->id]) }}">#{{ $order->id }}</a></td>
+                            <td>
+                                <strong class="admin-order-code">{{ $order->reference() }}</strong>
+                                <time class="admin-order-meta" datetime="{{ $order->created_at->toIso8601String() }}">{{ $order->created_at->copy()->setTimezone($today->timezone)->format('H:i') }}</time>
+                            </td>
                             <td>
                                 <a href="{{ route('customers.show', $order->customer_id) }}">{{ $order->customer->name }}</a>
-                                <span class="sales-order-email">{{ $order->customer->email }}</span>
+                                <span class="admin-order-meta admin-order-contact">{{ $order->customer->phone }} · {{ $order->customer->email }}</span>
                             </td>
-                            <td>{{ $order->customer->phone }}</td>
                             <td><span class="admin-status" data-status="{{ $order->status }}">{{ ucfirst($order->status) }}</span></td>
-                            <td>{{ $order->created_at->copy()->setTimezone($today->timezone)->format('H:i') }}</td>
                             <td>{{ number_format($order->products_count) }}</td>
                             <td>
                                 <div class="sales-order-actions">
-                                    <a class="sales-view-order" href="{{ route('orders.show', $order) }}">View</a>
+                                    <a class="sales-view-order" href="{{ route('orders.index', ['order' => $order->id]) }}">View</a>
                                     @if($order->status === 'pending')
                                         <form method="POST" action="{{ route('order.update.status', ['status' => 'confirmed']) }}">
                                             @csrf
@@ -124,7 +125,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="admin-empty">No orders placed today.</td></tr>
+                        <tr><td colspan="5" class="admin-empty">No orders placed today.</td></tr>
                     @endforelse
                 </tbody>
             </table>

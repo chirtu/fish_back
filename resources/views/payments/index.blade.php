@@ -15,7 +15,7 @@
                     @forelse($payments as $payment)
                         <tr>
                             <td>{{ $payments->firstItem() + $loop->index }}</td>
-                            <td><a href="{{ route('orders.index', ['order' => $payment->order_id]) }}">#{{ $payment->order_id }}</a></td>
+                            <td><a href="{{ route('orders.index', ['order' => $payment->order_id]) }}">{{ \App\Models\Order::referenceFor($payment->order_id) }}</a></td>
                             <td><a href="{{ route('customers.show', $payment->customer_id) }}">{{ $payment->customer->name }}</a></td>
                             <td>{{ $payment->transaction_id ?? $payment->tracking_id ?? '—' }}</td>
                             <td>{{ $payment->amount === null ? '—' : 'TZS '.number_format($payment->amount, 2) }}</td>

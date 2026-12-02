@@ -38,7 +38,7 @@
                     @forelse($orders as $order)
                         <tr>
                             <td>{{ $orders->firstItem() + $loop->index }}</td>
-                            <td><a href="{{ route('orders.index', ['order' => $order->id]) }}">#{{ $order->id }}</a></td>
+                            <td><a href="{{ route('orders.index', ['order' => $order->id]) }}">{{ $order->reference() }}</a></td>
                             <td>{{ $order->products_count }}</td>
                             <td><span class="admin-status" data-status="{{ $order->status }}">{{ ucfirst($order->status) }}</span></td>
                             <td>{{ $order->created_at?->format('d M Y, H:i') ?? '—' }}</td>

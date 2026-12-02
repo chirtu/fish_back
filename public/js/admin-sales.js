@@ -31,9 +31,11 @@
         const order = 10 ** Math.floor(Math.log10(max));
         const ceiling = Math.ceil(max / order) * order;
 
+        const colors = getComputedStyle(chart);
+        const color = (name) => colors.getPropertyValue('--sales-chart-' + name).trim();
         context.font = '11px system-ui, sans-serif';
-        context.fillStyle = '#466166';
-        context.strokeStyle = '#e0ebe8';
+        context.fillStyle = color('label');
+        context.strokeStyle = color('grid');
         context.textAlign = 'right';
         context.textBaseline = 'middle';
 
@@ -65,7 +67,7 @@
         const line = new Path2D();
         line.moveTo(positions[0].x, positions[0].y);
         if (positions.length === 1) {
-            context.fillStyle = '#006b64';
+            context.fillStyle = color('line');
             context.beginPath();
             context.arc(positions[0].x, positions[0].y, 4.5, 0, 2 * Math.PI);
             context.fill();
@@ -78,18 +80,18 @@
         area.closePath();
 
         const fill = context.createLinearGradient(0, top, 0, bottom);
-        fill.addColorStop(0, 'rgba(0, 107, 100, .28)');
-        fill.addColorStop(1, 'rgba(0, 107, 100, .035)');
+        fill.addColorStop(0, color('fill-top'));
+        fill.addColorStop(1, color('fill-bottom'));
         context.fillStyle = fill;
         context.fill(area);
-        context.strokeStyle = '#006b64';
+        context.strokeStyle = color('line');
         context.lineWidth = 2.5;
         context.lineJoin = 'round';
         context.stroke(line);
 
         if (highlighted !== null) {
             const { x, y } = positions[highlighted];
-            context.fillStyle = '#006b64';
+            context.fillStyle = color('line');
             context.beginPath();
             context.arc(x, y, 4.5, 0, 2 * Math.PI);
             context.fill();
@@ -120,5 +122,6 @@
         draw();
     });
 
+    document.addEventListener('admin-theme-change', draw);
     new ResizeObserver(draw).observe(chart);
 })();

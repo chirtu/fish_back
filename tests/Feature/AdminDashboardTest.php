@@ -70,6 +70,7 @@ class AdminDashboardTest extends TestCase
             ->assertSee('2,500.00')
             ->assertDontSee('5,000.00')
             ->assertDontSee('9,900.00')
+            ->assertSee('FH-000001')
             ->assertSee(route('orders.index', ['order' => $pending->id]));
 
         $this->get(route('reports.index', ['from' => '2026-12-02', 'to' => '2026-12-02']))
@@ -86,6 +87,10 @@ class AdminDashboardTest extends TestCase
 
         $this->get(route('orders.index', ['status' => 'pending']))->assertOk()
             ->assertSee('Kingfish')
+            ->assertViewHas('orders', fn ($orders) => $orders->pluck('id')->all() === [$pending->id]);
+
+        $this->get(route('orders.index', ['order' => 'fh-000001']))
+            ->assertOk()->assertSee('FH-000001')
             ->assertViewHas('orders', fn ($orders) => $orders->pluck('id')->all() === [$pending->id]);
 
         $this->put(route('order.update.status', ['status' => 'confirmed']), ['order' => $pending->id])

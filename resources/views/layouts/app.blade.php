@@ -1,12 +1,19 @@
 @extends('layouts.base')
 
 @push('styles')
+    <script>
+        try {
+            if (localStorage.getItem('fish-happy-admin-theme') === 'dark') {
+                document.documentElement.dataset.adminTheme = 'dark';
+            }
+        } catch {}
+    </script>
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v={{ filemtime(public_path('css/admin.css')) }}">
 @endpush
 
 @section('body')
     <div class="admin-shell">
-        <aside class="admin-sidebar">
+        <aside class="admin-sidebar" id="admin-sidebar">
             <div class="admin-sidebar-inner">
                 <a class="admin-brand" href="{{ route('home') }}">
                     <span class="admin-brand-mark" aria-hidden="true"><x-admin.icon name="chart-line" /></span>
@@ -19,15 +26,28 @@
         <div class="admin-workspace">
             <header class="admin-topbar">
                 <div class="admin-wrap admin-topbar-inner">
-                    <button type="button" class="admin-menu-toggle" id="admin-menu-toggle"
-                            aria-controls="admin-menu" aria-expanded="false" aria-haspopup="dialog">
-                        <span class="admin-menu-icon" aria-hidden="true"></span>
-                        Menu
-                    </button>
-                    <span class="admin-workspace-label">Admin workspace</span>
-                    <div class="admin-account">
-                        <span class="admin-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth('web')->user()?->name ?? 'A', 0, 1)) }}</span>
-                        <span class="admin-account-name">{{ auth('web')->user()?->name }}</span>
+                    <div class="admin-topbar-group">
+                        <button type="button" class="admin-icon-button" id="admin-menu-toggle"
+                                aria-controls="admin-sidebar" aria-expanded="true" aria-label="Toggle navigation" title="Toggle navigation">
+                            <x-admin.icon name="menu" />
+                        </button>
+                        <span class="admin-workspace-label">Fish Happy Admin</span>
+                    </div>
+                    <div class="admin-topbar-group">
+                        <button type="button" class="admin-icon-button" id="admin-theme-toggle"
+                                aria-pressed="false" aria-label="Dark mode" title="Dark mode">
+                            <span class="admin-icon-moon"><x-admin.icon name="moon" /></span>
+                            <span class="admin-icon-sun" hidden><x-admin.icon name="sun" /></span>
+                        </button>
+                        <button type="button" class="admin-icon-button" id="admin-fullscreen-toggle" hidden
+                                aria-pressed="false" aria-label="Full screen" title="Full screen">
+                            <span class="admin-icon-expand"><x-admin.icon name="fullscreen" /></span>
+                            <span class="admin-icon-exit" hidden><x-admin.icon name="fullscreen-exit" /></span>
+                        </button>
+                        <div class="admin-account" title="{{ auth('web')->user()?->name }}">
+                            <span class="admin-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth('web')->user()?->name ?? 'A', 0, 1)) }}</span>
+                            <span class="admin-account-name">{{ auth('web')->user()?->name }}</span>
+                        </div>
                     </div>
                 </div>
             </header>
@@ -50,23 +70,8 @@
         </div>
     </dialog>
 
-    <script>
-        (() => {
-            const toggle = document.getElementById('admin-menu-toggle');
-            const drawer = document.getElementById('admin-menu');
-            const desktop = window.matchMedia('(min-width: 48rem)');
-
-            toggle.addEventListener('click', () => {
-                drawer.showModal();
-                toggle.setAttribute('aria-expanded', 'true');
-            });
-            drawer.addEventListener('close', () => toggle.setAttribute('aria-expanded', 'false'));
-            drawer.addEventListener('click', (event) => {
-                if (event.target === drawer) drawer.close();
-            });
-            desktop.addEventListener('change', (event) => {
-                if (event.matches && drawer.open) drawer.close();
-            });
-        })();
-    </script>
 @endsection
+
+@push('scripts')
+    <script defer src="{{ asset('js/admin-workspace.js') }}?v={{ filemtime(public_path('js/admin-workspace.js')) }}"></script>
+@endpush
