@@ -1,18 +1,21 @@
 <nav class="admin-nav" aria-label="Admin navigation">
     @foreach([
-        ['home', 'home', 'Dashboard'],
-        ['orders.index', 'orders.*', 'Orders'],
-        ['products.index', 'products.*', 'Products'],
-        ['productCategories.index', 'productCategories.*', 'Categories'],
-        ['payments.index', 'payments.*', 'Payments'],
-        ['customers.index', 'customers.*', 'Customers'],
-        ['users.index', 'users.*', 'Users'],
-    ] as [$route, $pattern, $label])
-        <a href="{{ route($route) }}" @if(request()->routeIs($pattern)) aria-current="page" @endif>{{ $label }}</a>
+        ['home', 'home', 'Dashboard', 'layout-dashboard'],
+        ['reports.index', 'reports.*', 'Reports', 'chart-line'],
+        ['orders.index', 'orders.*', 'Orders', 'shopping-bag'],
+        ['products.index', 'products.*', 'Products', 'package'],
+        ['productCategories.index', 'productCategories.*', 'Categories', 'tag'],
+        ['payments.index', 'payments.*', 'Payments', 'circle-dollar-sign'],
+        ['customers.index', 'customers.*', 'Customers', 'contact'],
+        ['users.index', 'users.*', 'Users', 'user'],
+    ] as [$route, $pattern, $label, $icon])
+        <a href="{{ route($route) }}" @if(request()->routeIs($pattern)) aria-current="page" @endif>
+            <x-admin.icon :name="$icon" /> {{ $label }}
+        </a>
     @endforeach
 </nav>
 
 <form action="{{ route('logout') }}" method="POST" class="admin-sidebar-footer">
     @csrf
-    <button class="admin-signout" type="submit">Sign out</button>
+    <button class="admin-signout" type="submit"><x-admin.icon name="log-out" /> Sign out</button>
 </form>

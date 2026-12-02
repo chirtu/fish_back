@@ -30,6 +30,7 @@ Route::middleware(['auth:web', 'can:access-admin-dashboard'])->group(function ()
     Route::get('/', HomeController::class)->name('home');
 
     Route::get('/home', HomeController::class)->name('home');
+    Route::get('/reports', [HomeController::class, 'reports'])->name('reports.index');
     Route::get('users', [UsersController::class, 'index'])->name('users.index');
     Route::post('users', [UsersController::class, 'store'])->name('users.store');
     Route::delete('users/{user}', [UsersController::class, 'destroy'])->name('users.destroy');

@@ -8,7 +8,10 @@
     <div class="admin-shell">
         <aside class="admin-sidebar">
             <div class="admin-sidebar-inner">
-                <a class="admin-brand" href="{{ route('home') }}">Fish Happy</a>
+                <a class="admin-brand" href="{{ route('home') }}">
+                    <span class="admin-brand-mark" aria-hidden="true"><x-admin.icon name="chart-line" /></span>
+                    Fish Happy
+                </a>
                 @include('layouts.admin-navigation')
             </div>
         </aside>
@@ -21,7 +24,7 @@
                         <span class="admin-menu-icon" aria-hidden="true"></span>
                         Menu
                     </button>
-                    <span class="admin-workspace-label">Fish Happy Admin</span>
+                    <span class="admin-workspace-label">Admin workspace</span>
                     <div class="admin-account">
                         <span class="admin-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth('web')->user()?->name ?? 'A', 0, 1)) }}</span>
                         <span class="admin-account-name">{{ auth('web')->user()?->name }}</span>

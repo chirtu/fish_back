@@ -17,6 +17,8 @@ class AdminDashboardTest extends TestCase
 
     public function test_dashboard_summarizes_customer_activity_and_links_to_management_pages(): void
     {
+        $this->travelTo('2026-12-02 09:00:00');
+
         $customer = Customer::create([
             'name' => 'Shop Customer',
             'email' => 'shop@example.com',
@@ -28,6 +30,18 @@ class AdminDashboardTest extends TestCase
         $pending = Order::create(['customer_id' => $customer->id, 'status' => 'pending']);
         $completed = Order::create(['customer_id' => $customer->id, 'status' => 'completed']);
         $pending->products()->attach($product, ['quantity' => 2]);
+        $completed->products()->attach($product, ['quantity' => 1.5]);
+
+        $yesterday = Order::create(['customer_id' => $customer->id, 'status' => 'completed']);
+        $yesterday->forceFill(['created_at' => '2026-12-01 20:59:59'])->save();
+        $pending->forceFill(['created_at' => '2026-12-01 21:00:00'])->save();
+
+        Payment::create([
+            'customer_id' => $customer->id,
+            'order_id' => $yesterday->id,
+            'status' => 'COMPLETED',
+            'amount' => 9900,
+        ])->forceFill(['updated_at' => '2026-11-24 20:59:59'])->save();
 
         Payment::create([
             'customer_id' => $customer->id,
@@ -48,14 +62,27 @@ class AdminDashboardTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => User::ROLE_ADMIN]), 'web');
         $this->get('/home')->assertOk()
             ->assertViewHasAll([
-                'orderCount' => 2,
+                'todayOrderCount' => 2,
                 'pendingCount' => 1,
-                'customerCount' => 1,
-                'productCount' => 1,
+                'paidOrderCount' => 1,
             ])
+            ->assertViewHas('unitsSold', fn ($value) => (float) $value === 1.5)
             ->assertSee('2,500.00')
             ->assertDontSee('5,000.00')
+            ->assertDontSee('9,900.00')
             ->assertSee(route('orders.index', ['order' => $pending->id]));
+
+        $this->get(route('reports.index', ['from' => '2026-12-02', 'to' => '2026-12-02']))
+            ->assertOk()
+            ->assertSee('Daily payments')
+            ->assertSee('Kingfish')
+            ->assertViewHas('trend', [
+                ['date' => '02 Dec', 'cents' => 250000, 'payments' => 1],
+            ]);
+
+        $this->from(route('reports.index'))
+            ->get(route('reports.index', ['from' => '2026-12-03', 'to' => '2026-12-01']))
+            ->assertRedirect(route('reports.index'))->assertSessionHasErrors('to');
 
         $this->get(route('orders.index', ['status' => 'pending']))->assertOk()
             ->assertSee('Kingfish')
@@ -81,6 +108,7 @@ class AdminDashboardTest extends TestCase
 
         $this->actingAs($user, 'web')->get('/home')->assertForbidden();
         $this->get('/products')->assertForbidden();
+        $this->get('/reports')->assertForbidden();
         $this->post('/users', ['role' => 'admin'])->assertForbidden();
         $this->assertDatabaseCount('users', 1);
     }
