@@ -16,7 +16,7 @@
 
     <div class="admin-metrics sales-metrics">
         <a class="admin-metric sales-metric" href="{{ route('payments.index') }}">
-            <span><span class="sales-metric-icon sales-purple"><x-admin.icon name="circle-dollar-sign" /></span> Paid sales</span>
+            <span><span class="sales-metric-icon sales-teal"><x-admin.icon name="circle-dollar-sign" /></span> Paid sales</span>
             <strong><small>TZS</small> {{ number_format($completedPaymentTotal, 2) }}</strong>
             <span class="sales-metric-note">Completed payments · {{ $days }} days</span>
         </a>

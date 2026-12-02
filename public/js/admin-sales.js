@@ -32,8 +32,8 @@
         const ceiling = Math.ceil(max / order) * order;
 
         context.font = '11px system-ui, sans-serif';
-        context.fillStyle = '#59637a';
-        context.strokeStyle = '#e7e9f3';
+        context.fillStyle = '#466166';
+        context.strokeStyle = '#e0ebe8';
         context.textAlign = 'right';
         context.textBaseline = 'middle';
 
@@ -65,7 +65,7 @@
         const line = new Path2D();
         line.moveTo(positions[0].x, positions[0].y);
         if (positions.length === 1) {
-            context.fillStyle = '#6241df';
+            context.fillStyle = '#006b64';
             context.beginPath();
             context.arc(positions[0].x, positions[0].y, 4.5, 0, 2 * Math.PI);
             context.fill();
@@ -78,18 +78,18 @@
         area.closePath();
 
         const fill = context.createLinearGradient(0, top, 0, bottom);
-        fill.addColorStop(0, 'rgba(104, 73, 231, .28)');
-        fill.addColorStop(1, 'rgba(104, 73, 231, .035)');
+        fill.addColorStop(0, 'rgba(0, 107, 100, .28)');
+        fill.addColorStop(1, 'rgba(0, 107, 100, .035)');
         context.fillStyle = fill;
         context.fill(area);
-        context.strokeStyle = '#6241df';
+        context.strokeStyle = '#006b64';
         context.lineWidth = 2.5;
         context.lineJoin = 'round';
         context.stroke(line);
 
         if (highlighted !== null) {
             const { x, y } = positions[highlighted];
-            context.fillStyle = '#6241df';
+            context.fillStyle = '#006b64';
             context.beginPath();
             context.arc(x, y, 4.5, 0, 2 * Math.PI);
             context.fill();

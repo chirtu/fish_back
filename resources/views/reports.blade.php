@@ -24,7 +24,7 @@
 
     <div class="admin-metrics sales-metrics sales-report-metrics">
         <div class="admin-metric sales-metric">
-            <span><span class="sales-metric-icon sales-purple"><x-admin.icon name="circle-dollar-sign" /></span> Paid sales</span>
+            <span><span class="sales-metric-icon sales-teal"><x-admin.icon name="circle-dollar-sign" /></span> Paid sales</span>
             <strong><small>TZS</small> {{ number_format($completedPaymentTotal, 2) }}</strong>
         </div>
         <div class="admin-metric sales-metric">
